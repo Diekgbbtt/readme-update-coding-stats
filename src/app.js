@@ -10,9 +10,13 @@ import wakatimeCard from "../api/wakatime.js";
  */
 const createApp = ({ prewarmService } = {}) => {
   const app = express();
-  app.get("/pin", createPinHandler({ prewarmService }));
+  const pinHandler = createPinHandler({ prewarmService });
+  app.get("/pin", pinHandler);
+  app.get("/api/pin", pinHandler);
   app.get("/top-langs", langCard);
+  app.get("/api/top-langs", langCard);
   app.get("/wakatime", wakatimeCard);
+  app.get("/api/wakatime", wakatimeCard);
   return app;
 };
 
