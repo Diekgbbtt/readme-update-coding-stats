@@ -48,25 +48,14 @@ const getBadgeSVG = (label, textColor) => `
  */
 
 /**
- * Renders repository card details.
+ * Renders the repository card in two parts.
  *
- * @param {RepositoryData} repo Repository data.
+ * @param {import("../fetchers/types").RepositoryMetaData} repo Repository metadata.
  * @param {Partial<RepoCardOptions>} options Card options.
- * @returns {string} Repository card SVG object.
+ * @returns {{prefix: string, renderSuffix: (data: RepositoryData) => string}} Card parts.
  */
-const renderRepoCard = (repo, options = {}) => {
-  const {
-    name,
-    nameWithOwner,
-    description,
-    primaryLanguage,
-    additionsCount,
-    deletionsCount,
-    isArchived,
-    isTemplate,
-    starCount,
-    forkCount,
-  } = repo;
+const renderRepoCardParts = (repo, options = {}) => {
+  const { name, nameWithOwner, description, isArchived, isTemplate } = repo;
   const {
     hide_border = false,
     title_color,
@@ -83,8 +72,6 @@ const renderRepoCard = (repo, options = {}) => {
 
   const lineHeight = 10;
   const header = show_owner ? nameWithOwner : name;
-  const langName = (primaryLanguage && primaryLanguage.name) || "Unspecified";
-  const langColor = (primaryLanguage && primaryLanguage.color) || "#333";
   const descriptionMaxLines = description_lines_count
     ? clampValue(description_lines_count, 1, DESCRIPTION_MAX_LINES)
     : DESCRIPTION_MAX_LINES;
@@ -122,51 +109,6 @@ const renderRepoCard = (repo, options = {}) => {
     theme,
   });
 
-  const svgLanguage = primaryLanguage
-    ? createLanguageNode(langName, langColor)
-    : "";
-
-  const totalStars = kFormatter(starCount);
-  const totalForks = kFormatter(forkCount);
-  const totalAdditions = kFormatter(additionsCount);
-  const totalDeletions = kFormatter(deletionsCount);
-  const svgStars = iconWithLabel(
-    icons.star,
-    totalStars,
-    "stargazers",
-    ICON_SIZE,
-  );
-  const svgForks = iconWithLabel(
-    icons.fork,
-    totalForks,
-    "forkcount",
-    ICON_SIZE,
-  );
-  const svgAdditions = iconWithLabel(
-    icons.add,
-    totalAdditions,
-    "commitscoladded",
-    ICON_SIZE,
-  );
-  const svgDeletions = iconWithLabel(
-    icons.delete,
-    totalDeletions,
-    "commitscoldeleted",
-    ICON_SIZE,
-  );
-  
-  const langAndStarForkCountCommitsLocAddDelSvg = flexLayout({
-    items: [svgLanguage, svgStars, svgForks, svgAdditions, svgDeletions],
-    sizes: [
-      measureText(langName, 12),
-      ICON_SIZE + measureText(`${totalStars}`, 12),
-      ICON_SIZE + measureText(`${totalForks}`, 12),
-      ICON_SIZE + measureText(`${totalAdditions}`, 12),
-      ICON_SIZE + measureText(`${totalDeletions}`, 12),
-    ],
-    gap: 25,
-  }).join("");
-  
   const card = new Card({
     defaultTitle: header.length > 35 ? `${header.slice(0, 35)}...` : header,
     titlePrefixIcon: icons.contribs,
@@ -187,14 +129,12 @@ const renderRepoCard = (repo, options = {}) => {
     .badge rect { opacity: 0.2 }
   `);
 
-  return card.render(`
+  const descriptionBody = `
     ${
       isTemplate
-        ? // @ts-ignore
-          getBadgeSVG(i18n.t("repocard.template"), colors.textColor)
+        ? getBadgeSVG(i18n.t("repocard.template"), colors.textColor)
         : isArchived
-          ? // @ts-ignore
-            getBadgeSVG(i18n.t("repocard.archived"), colors.textColor)
+          ? getBadgeSVG(i18n.t("repocard.archived"), colors.textColor)
           : ""
     }
 
@@ -202,12 +142,91 @@ const renderRepoCard = (repo, options = {}) => {
       ${descriptionSvg}
     </text>
 
-    <g transform="translate(30, ${height - 75})">
-      ${langAndStarForkCountCommitsLocAddDelSvg}
+`;
+
+  const cardParts = card.renderParts(descriptionBody, "");
+
+  /**
+   * @param {RepositoryData} data Repository data.
+   * @returns {string} Footer and closing tags.
+   */
+  const renderSuffix = (data) => {
+    const footerLangName =
+      (data.primaryLanguage && data.primaryLanguage.name) || "Unspecified";
+    const footerLangColor =
+      (data.primaryLanguage && data.primaryLanguage.color) || "#333";
+    const svgLanguage = data.primaryLanguage
+      ? createLanguageNode(footerLangName, footerLangColor)
+      : "";
+
+    const totalStars = kFormatter(data.starCount);
+    const totalForks = kFormatter(data.forkCount);
+    const totalAdditions = kFormatter(data.additionsCount);
+    const totalDeletions = kFormatter(data.deletionsCount);
+    const showZeroLoc = data.additionsCount === 0 && data.deletionsCount === 0;
+    const svgStars = iconWithLabel(
+      icons.star,
+      totalStars,
+      "stargazers",
+      ICON_SIZE,
+    );
+    const svgForks = iconWithLabel(
+      icons.fork,
+      totalForks,
+      "forkcount",
+      ICON_SIZE,
+    );
+    const svgAdditions = iconWithLabel(
+      icons.add,
+      totalAdditions,
+      "commitscoladded",
+      ICON_SIZE,
+      showZeroLoc,
+    );
+    const svgDeletions = iconWithLabel(
+      icons.delete,
+      totalDeletions,
+      "commitscoldeleted",
+      ICON_SIZE,
+      showZeroLoc,
+    );
+
+    const footer = flexLayout({
+      items: [svgLanguage, svgStars, svgForks, svgAdditions, svgDeletions],
+      sizes: [
+        measureText(footerLangName, 12),
+        ICON_SIZE + measureText(`${totalStars}`, 12),
+        ICON_SIZE + measureText(`${totalForks}`, 12),
+        ICON_SIZE + measureText(`${totalAdditions}`, 12),
+        ICON_SIZE + measureText(`${totalDeletions}`, 12),
+      ],
+      gap: 25,
+    }).join("");
+
+    return `    <g transform="translate(30, ${height - 75})">
+      ${footer}
     </g>
 
-  `);
+  ${cardParts.suffix}`;
+  };
+
+  return {
+    prefix: cardParts.prefix,
+    renderSuffix,
+  };
 };
 
-export { renderRepoCard };
+/**
+ * Renders repository card details.
+ *
+ * @param {RepositoryData} repo Repository data.
+ * @param {Partial<RepoCardOptions>} options Card options.
+ * @returns {string} Repository card SVG object.
+ */
+const renderRepoCard = (repo, options = {}) => {
+  const parts = renderRepoCardParts(repo, options);
+  return parts.prefix + parts.renderSuffix(repo);
+};
+
+export { renderRepoCard, renderRepoCardParts };
 export default renderRepoCard;

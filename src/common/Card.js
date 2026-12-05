@@ -200,11 +200,13 @@ class Card {
   };
 
   /**
-   * @param {string} body The inner body of the card.
-   * @returns {string} The rendered card.
+   * @param {string} bodyPrefix The body content before the split.
+   * @param {string} bodySuffix The body content after the split.
+   * @returns {{prefix: string, suffix: string}} The rendered parts.
    */
-  render(body) {
-    return `
+  renderParts(bodyPrefix, bodySuffix) {
+    return {
+      prefix: `
       <svg
         width="${this.width}"
         height="${this.height}"
@@ -262,10 +264,21 @@ class Card {
             this.hideTitle ? this.paddingX : this.paddingY + 20
           })"
         >
-          ${body}
+          ${bodyPrefix}`,
+      suffix: `${bodySuffix}
         </g>
       </svg>
-    `;
+    `,
+    };
+  }
+
+  /**
+   * @param {string} body The inner body of the card.
+   * @returns {string} The rendered card.
+   */
+  render(body) {
+    const { prefix, suffix } = this.renderParts(body, "");
+    return prefix + suffix;
   }
 }
 
