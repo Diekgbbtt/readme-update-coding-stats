@@ -157,6 +157,43 @@ describe("sendStreamedRepoCard", () => {
     expect(res.headers["Cache-Control"]).toBe("error-cache");
   });
 
+  it("sends a zero LOC card when data fails before the fast path window", async () => {
+    const res = createRes();
+
+    const result = await sendStreamedRepoCard(
+      options(res, {
+        dataPromise: Promise.reject(new Error("loc failed")),
+      }),
+    );
+
+    expect(result).toBe("full");
+    expect(res.body).toBe('<svg data-name="AIRTHE"><footer>0/0</footer></svg>');
+    expect(res.headers["Cache-Control"]).toBe("stream-cache");
+    expect(res.flushed).toBeUndefined();
+  });
+
+  it("writes an error SVG when metadata times out after the flush", async () => {
+    const res = createRes();
+    const never = new Promise(() => {});
+
+    const result = await sendStreamedRepoCard(
+      options(res, {
+        metaPromise: never,
+        dataPromise: never,
+        fastPathMs: 0,
+        heartbeatMs: 10,
+        maxMs: 60,
+      }),
+    );
+
+    expect(result).toBe("streamed");
+    expect(res.flushed).toBe(true);
+    expect(res.chunks.join("")).toContain(
+      "<error>Repository metadata timed out</error>",
+    );
+    expect(res.ended).toBe(true);
+  });
+
   it("closes with zero LOC when the data fails after the prefix", async () => {
     const res = createRes();
     let rejectData;

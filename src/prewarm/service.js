@@ -35,7 +35,10 @@ const createPrewarmService = ({
   fetchRepoMeta = defaultFetchRepoMeta,
   fetchRepoCommits = defaultFetchRepoCommits,
   logger = console,
-  concurrency = parseInt(process.env.WARM_CONCURRENCY || "1", 10) || 1,
+  concurrency = Math.max(
+    1,
+    parseInt(process.env.WARM_CONCURRENCY || "1", 10) || 1,
+  ),
   tickMs = 30_000,
   minRefreshSeconds = 60,
   now = Date.now,

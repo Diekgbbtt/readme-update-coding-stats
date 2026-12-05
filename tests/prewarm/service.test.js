@@ -135,6 +135,37 @@ describe("createPrewarmService", () => {
     await service.stop();
   });
 
+  it("normalizes a non-positive concurrency", async () => {
+    const previous = process.env.WARM_CONCURRENCY;
+    process.env.WARM_CONCURRENCY = "-1";
+
+    try {
+      const fetchRepoMeta = jest.fn().mockResolvedValue(meta);
+      const fetchRepoCommits = jest.fn().mockResolvedValue(commits);
+      const service = createPrewarmService({
+        entries: [entry],
+        fetchRepoMeta,
+        fetchRepoCommits,
+        tickMs: 100_000,
+        logger: logger(),
+      });
+
+      service.start();
+      await service.whenIdle();
+
+      expect(fetchRepoMeta).toHaveBeenCalledTimes(1);
+      expect(fetchRepoCommits).toHaveBeenCalledTimes(1);
+
+      await service.stop();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.WARM_CONCURRENCY;
+      } else {
+        process.env.WARM_CONCURRENCY = previous;
+      }
+    }
+  });
+
   it("waits for active refreshes on stop", async () => {
     const fetchRepoMeta = jest.fn(async () => {
       await delay(20);
