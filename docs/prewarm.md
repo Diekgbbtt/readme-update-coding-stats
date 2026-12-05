@@ -77,12 +77,34 @@ A cold seeded response uses the same header after the full fetch completes.
 An error uses the standard error cache header.
 Non-configured repositories keep the existing `cache_seconds` behavior.
 
-## Serverless limits
+## Production deployment
 
+The production card is served by the Express app at `https://staging-bubble.com`.
+The app runs as the `github-readme-stats` systemd service.
+It binds to `127.0.0.1:9000`.
+nginx proxies HTTPS to it.
+The service warms every configured repository before it starts listening.
+Certificate renewal uses the nginx webroot at `/var/www/html`.
+
+To deploy the latest `master`:
+
+```bash
+cd /home/ubuntu/github-readme-stats
+git fetch origin
+git reset --hard origin/master
+sudo systemctl restart github-readme-stats
+```
+
+The restart repeats the bootstrap.
+Wait for the `[prewarm] bootstrap finished` log line before testing.
+
+## Vercel alternative
+
+The Vercel deployment remains available.
 The Vercel function limit is 60 seconds.
 A cold large repository can take 35 to 47 seconds.
 On a long-lived server, bootstrap removes that fetch from the request path.
-On serverless, the first request for an uncached seeded repository can still take that long.
+On Vercel, the first request for an uncached seeded repository can still take that long.
 Camo may time out that first request.
 Later requests hit the in-memory cache.
 
