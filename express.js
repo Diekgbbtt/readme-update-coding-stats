@@ -1,16 +1,23 @@
 import "dotenv/config";
-// import statsCard from "./api/index.js";
-import repoCard from "./api/pin.js";
-import langCard from "./api/top-langs.js";
-import wakatimeCard from "./api/wakatime.js";
-// import gistCard from "./api/gist.js";
-import express from "express";
+import { createApp } from "./src/app.js";
+import { createPrewarmService } from "./src/prewarm/service.js";
 
-const app = express();
-app.listen(process.env.port || 9000);
+const prewarmService = createPrewarmService();
+prewarmService.start();
 
-// app.get("/", statsCard);
-app.get("/pin", repoCard);
-app.get("/top-langs", langCard);
-app.get("/wakatime", wakatimeCard);
-// app.get("/gist", gistCard);
+const app = createApp({ prewarmService });
+const server = app.listen(process.env.port || 9000);
+
+let shuttingDown = false;
+
+const shutdown = async () => {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  await prewarmService.stop();
+  server.close(() => process.exit(0));
+};
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

@@ -5,6 +5,16 @@ import { sendStreamedRepoCard } from "../../src/prewarm/stream.js";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const waitFor = async (predicate, timeoutMs = 2000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error("Timed out waiting for condition");
+    }
+    await delay(5);
+  }
+};
+
 const meta = {
   name: "AIRTHE",
   starCount: 42,
@@ -90,7 +100,9 @@ describe("sendStreamedRepoCard", () => {
 
     const promise = sendStreamedRepoCard(options(res, { dataPromise }));
 
-    await delay(60);
+    await waitFor(() =>
+      res.chunks.some((chunk) => chunk.includes("keep-alive")),
+    );
 
     expect(res.flushed).toBe(true);
     expect(res.chunks.join("")).toContain('<svg data-name="AIRTHE">');
@@ -117,7 +129,9 @@ describe("sendStreamedRepoCard", () => {
       }),
     );
 
-    await delay(35);
+    await waitFor(() =>
+      res.chunks.some((chunk) => chunk.includes("keep-alive")),
+    );
 
     expect(res.chunks.some((chunk) => chunk.includes("keep-alive"))).toBe(true);
     expect(res.chunks.join("")).not.toContain("<svg");
@@ -152,7 +166,9 @@ describe("sendStreamedRepoCard", () => {
 
     const promise = sendStreamedRepoCard(options(res, { dataPromise }));
 
-    await delay(35);
+    await waitFor(() =>
+      res.chunks.join("").includes('<svg data-name="AIRTHE">'),
+    );
     rejectData(new Error("loc failed"));
     await promise;
 
@@ -187,7 +203,7 @@ describe("sendStreamedRepoCard", () => {
       }),
     );
 
-    await delay(30);
+    await waitFor(() => res.flushed === true);
     res.emit("close");
     await promise;
 
