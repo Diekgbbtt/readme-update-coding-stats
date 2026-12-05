@@ -11,6 +11,7 @@ const data_repo = {
   repository: {
     username: "anuraghazra",
     name: "convoychat",
+    nameWithOwner: "anuraghazra/convoychat",
     stargazers: {
       totalCount: 38000,
     },
@@ -27,12 +28,55 @@ const data_repo = {
 
 const data_user = {
   data: {
-    user: { repository: data_repo.repository },
-    organization: null,
+    repositoryOwner: {
+      __typename: "User",
+      repository: data_repo.repository,
+    },
   },
 };
 
+const data_user_id = {
+  data: {
+    user: {
+      id: "user-id",
+    },
+  },
+};
+
+const data_history = (nodes = [{ additions: 10, deletions: 5 }]) => ({
+  data: {
+    repository: {
+      defaultBranchRef: {
+        target: {
+          history: {
+            pageInfo: {
+              hasNextPage: false,
+              endCursor: null,
+            },
+            nodes,
+          },
+        },
+      },
+    },
+  },
+});
+
+const repoData = {
+  ...data_repo.repository,
+  starCount: data_repo.repository.stargazers.totalCount,
+  additionsCount: 10,
+  deletionsCount: 5,
+};
+
 const mock = new MockAdapter(axios);
+
+const mockSuccessfulRepo = (nodes) => {
+  mock.onPost("https://api.github.com/graphql").replyOnce(200, data_user);
+  mock.onPost("https://api.github.com/graphql").replyOnce(200, data_user_id);
+  mock
+    .onPost("https://api.github.com/graphql")
+    .replyOnce(200, data_history(nodes));
+};
 
 afterEach(() => {
   mock.reset();
@@ -50,17 +94,12 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock.onPost("https://api.github.com/graphql").reply(200, data_user);
+    mockSuccessfulRepo();
 
     await pin(req, res);
 
     expect(res.setHeader).toBeCalledWith("Content-Type", "image/svg+xml");
-    expect(res.send).toBeCalledWith(
-      renderRepoCard({
-        ...data_repo.repository,
-        starCount: data_repo.repository.stargazers.totalCount,
-      }),
-    );
+    expect(res.send).toBeCalledWith(renderRepoCard(repoData));
   });
 
   it("should get the query options", async () => {
@@ -79,20 +118,12 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock.onPost("https://api.github.com/graphql").reply(200, data_user);
+    mockSuccessfulRepo();
 
     await pin(req, res);
 
     expect(res.setHeader).toBeCalledWith("Content-Type", "image/svg+xml");
-    expect(res.send).toBeCalledWith(
-      renderRepoCard(
-        {
-          ...data_repo.repository,
-          starCount: data_repo.repository.stargazers.totalCount,
-        },
-        { ...req.query },
-      ),
-    );
+    expect(res.send).toBeCalledWith(renderRepoCard(repoData, { ...req.query }));
   });
 
   it("should render error card if user repo not found", async () => {
@@ -106,9 +137,14 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock
-      .onPost("https://api.github.com/graphql")
-      .reply(200, { data: { user: { repository: null }, organization: null } });
+    mock.onPost("https://api.github.com/graphql").replyOnce(200, {
+      data: {
+        repositoryOwner: {
+          __typename: "User",
+          repository: null,
+        },
+      },
+    });
 
     await pin(req, res);
 
@@ -127,9 +163,14 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock
-      .onPost("https://api.github.com/graphql")
-      .reply(200, { data: { user: null, organization: { repository: null } } });
+    mock.onPost("https://api.github.com/graphql").replyOnce(200, {
+      data: {
+        repositoryOwner: {
+          __typename: "Organization",
+          repository: null,
+        },
+      },
+    });
 
     await pin(req, res);
 
@@ -150,7 +191,6 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock.onPost("https://api.github.com/graphql").reply(200, data_user);
 
     await pin(req, res);
 
@@ -172,7 +212,6 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock.onPost("https://api.github.com/graphql").reply(200, data_user);
 
     await pin(req, res);
 
@@ -213,7 +252,7 @@ describe("Test /api/pin", () => {
       setHeader: jest.fn(),
       send: jest.fn(),
     };
-    mock.onPost("https://api.github.com/graphql").reply(200, data_user);
+    mockSuccessfulRepo();
 
     await pin(req, res);
 

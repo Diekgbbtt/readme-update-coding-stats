@@ -1,6 +1,6 @@
 // @ts-check
 import { retryer } from "../common/retryer.js";
-import { MissingParamError, request } from "../common/utils.js";
+import { CustomError, MissingParamError, request } from "../common/utils.js";
 
 /**
  * @typedef {import('axios').AxiosRequestHeaders} AxiosRequestHeaders Axios request headers.
@@ -26,129 +26,148 @@ const fetcher = (reqPayload, token) => {
   );
 };
 
-
-const filterDuplicateCommits = (branchesCommits) => {
-  
-  const uniqueCommits = [
-    ...new Set(
-      branchesCommits
-        .map(node => node.target.history.nodes)
-        .flat()
-        .map(obj => JSON.stringify(obj))
-    )
-  ].map(str => JSON.parse(str));
-
-  return uniqueCommits;
-
-}
-
 /**
- * Calculate total additions and deletions from commit history.
+ * Validate a GitHub GraphQL response before reading its payload.
  *
- * @param {object} history - Commit history object
- * @param {Array} history.nodes - Array of commit objects
- * @returns {object} Object with additionsCount and deletionsCount
+ * @param {AxiosResponse} res The response.
+ * @returns {void}
  */
-const totalAdditionsAndDeletionsByUser = (branchesCommits) => {
-  let additionsCount = 0;
-  let deletionsCount = 0;
-
-  const uniqueCommits = filterDuplicateCommits(branchesCommits);
-
-  for (let i = 0; i < uniqueCommits.length; i++) {
-        additionsCount += uniqueCommits[i].additions || 0;
-        deletionsCount += uniqueCommits[i].deletions || 0;
+const assertValidResponse = (res) => {
+  if (!res || res.status < 200 || res.status >= 300) {
+    throw new CustomError(
+      `GitHub API request failed with status ${res?.status ?? "unknown"}`,
+      CustomError.GITHUB_REST_API_ERROR,
+    );
   }
 
-  return {
-    additionsCount,
-    deletionsCount
-  };
+  if (res.data?.errors?.length) {
+    throw new CustomError(
+      res.data.errors[0].message || "GitHub GraphQL error",
+      CustomError.GRAPHQL_ERROR,
+    );
+  }
+
+  if (!res.data?.data) {
+    throw new CustomError(
+      "GitHub API returned no data",
+      CustomError.GRAPHQL_ERROR,
+    );
+  }
 };
 
 /**
  * @typedef {import("./types").RepositoryCommitsData} RepositoryCommitsData Repository data.
-*/
+ */
 
 /**
- * Fetch repository data.
+ * Fetch additions and deletions by the user from the default branch.
+ *
+ * The default branch is the main trunk. It is expected to hold the significant
+ * work done in the repository. Commit history is paginated because a single
+ * GraphQL request has a node and timeout limit.
  *
  * @param {string} username GitHub username.
  * @param {string} reponame GitHub repository name.
  * @returns {Promise<RepositoryCommitsData>} Repository data.
  */
 const fetchRepoCommits = async (username, reponame) => {
-
   const q_id = `
   query ($login: String!) {
     user(login: $login) {
       id
-      login
     }
   }
   `;
 
-  let res_id = await retryer(fetcher, {query: q_id, variables: {login: username}});
+  const resId = await retryer(fetcher, {
+    query: q_id,
+    variables: { login: username },
+  });
 
-  const data_id = res_id.data.data;
+  assertValidResponse(resId);
 
-  if (!data_id.user) {
+  const id = resId.data.data.user?.id;
+
+  if (!id) {
     throw new Error("Not found");
   }
 
-  const id = data_id.user.id;
-
-  const q = ` 
-  query ($login: String!, $repo: String!, $id: ID!) {
-  repository(owner: $login, name: $repo) {
-    refs(refPrefix: "refs/heads/", first: 100) {
-      nodes {
-        name
+  const q = `
+  query ($login: String!, $repo: String!, $id: ID!, $after: String) {
+    repository(owner: $login, name: $repo) {
+      defaultBranchRef {
         target {
           ... on Commit {
-          history(first: 100, author: {id: $id}) {
-            nodes {
-              oid
-              messageHeadline
-              committedDate
-              additions
-              deletions
+            history(first: 100, author: {id: $id}, after: $after) {
+              pageInfo {
+                hasNextPage
+                endCursor
+              }
+              nodes {
+                additions
+                deletions
+              }
             }
-          }
           }
         }
       }
     }
   }
-}
-`;
+  `;
 
-  let res = await retryer(fetcher, {query: q, variables: {login: username, repo: reponame, id}});
+  let additionsCount = 0;
+  let deletionsCount = 0;
+  let after = null;
 
-  const data = res.data.data;
-  
-  if (!data.repository || !data.repository.refs) {
-    throw new Error("Repository or refs not found");
-  }
+  do {
+    const res = await retryer(fetcher, {
+      query: q,
+      variables: { login: username, repo: reponame, id, after },
+    });
 
-  if (data.repository.refs.nodes.length === 0) {
-    throw new Error("No commits found");
-  }
-  return totalAdditionsAndDeletionsByUser(data.repository.refs.nodes);
+    assertValidResponse(res);
+
+    const repository = res.data.data.repository;
+    const history = repository?.defaultBranchRef?.target?.history;
+
+    if (!repository) {
+      throw new Error("Repository not found");
+    }
+
+    if (!history) {
+      throw new Error("Repository default branch not found");
+    }
+
+    for (const commit of history.nodes) {
+      additionsCount += commit.additions || 0;
+      deletionsCount += commit.deletions || 0;
+    }
+
+    if (history.pageInfo.hasNextPage && !history.pageInfo.endCursor) {
+      throw new Error("GitHub API returned an incomplete commit page");
+    }
+
+    after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
+  } while (after);
+
+  return {
+    additionsCount,
+    deletionsCount,
+  };
 };
-  /**
- * @typedef {import("./types").RepositoryMetaData} RepositoryMetaData Repository data.
-*/
 
 /**
- * Fetch repository data.
+ * @typedef {import("./types").RepositoryMetaData} RepositoryMetaData Repository data.
+ */
+
+/**
+ * Fetch repository metadata.
  *
  * @param {string} username GitHub username.
  * @param {string} reponame GitHub repository name.
  * @returns {Promise<RepositoryMetaData>} Repository data.
  */
 const fetchRepoMeta = async (username, reponame) => {
-
   const q = `
     fragment RepoInfo on Repository {
       name
@@ -168,12 +187,8 @@ const fetchRepoMeta = async (username, reponame) => {
       forkCount
     }
     query getRepo($login: String!, $repo: String!) {
-      user(login: $login) {
-        repository(name: $repo) {
-          ...RepoInfo
-        }
-      }
-      organization(login: $login) {
+      repositoryOwner(login: $login) {
+        __typename
         repository(name: $repo) {
           ...RepoInfo
         }
@@ -181,42 +196,32 @@ const fetchRepoMeta = async (username, reponame) => {
     }
   `;
 
-  let res = await retryer(fetcher, {query: q, variables: {login: username, repo: reponame}});
+  const res = await retryer(fetcher, {
+    query: q,
+    variables: { login: username, repo: reponame },
+  });
 
-  const data = res.data.data;
+  assertValidResponse(res);
 
-  if (!data.user && !data.organization) {
+  const owner = res.data.data.repositoryOwner;
+
+  if (!owner) {
     throw new Error("Not found");
   }
 
-  const isUser = data.organization === null && data.user;
-  const isOrg = data.user === null && data.organization;
-  
-  if (isUser) {
-    if (!data.user.repository || data.user.repository.isPrivate) {
-      throw new Error("User Repository Not found");
-    }
-    return {
-      ...data.user.repository,
-      starCount: data.user.repository.stargazers.totalCount
-    };
+  if (!owner.repository || owner.repository.isPrivate) {
+    throw new Error(
+      owner.__typename === "Organization"
+        ? "Organization Repository Not found"
+        : "User Repository Not found",
+    );
   }
 
-  if (isOrg) {
-    if (
-      !data.organization.repository ||
-      data.organization.repository.isPrivate
-    ) {
-      throw new Error("Organization Repository Not found");
-    }
-    return {
-      ...data.organization.repository,
-      starCount: data.organization.repository.stargazers.totalCount,
-    };
-  }
-
-  throw new Error("Unexpected behavior");
-}
+  return {
+    ...owner.repository,
+    starCount: owner.repository.stargazers.totalCount,
+  };
+};
 
 const urlExample = "/api/pin?username=USERNAME&amp;repo=REPO_NAME";
 
@@ -242,16 +247,13 @@ const fetchRepo = async (username, reponame) => {
     throw new MissingParamError(["repo"], urlExample);
   }
 
-  let repoMeta = await fetchRepoMeta(username, reponame);
-  let repoCommits = await fetchRepoCommits(username, reponame);
+  const repoMeta = await fetchRepoMeta(username, reponame);
+  const repoCommits = await fetchRepoCommits(username, reponame);
 
-    return {
-      ...repoMeta,
-      ...repoCommits,
-    };
-
-
-  throw new Error("Unexpected behavior");
+  return {
+    ...repoMeta,
+    ...repoCommits,
+  };
 };
 
 export { fetchRepo };
