@@ -44,22 +44,34 @@ describe("Test renderRepoCard", () => {
   });
 
   it("should leave space between the added and deleted LOC labels", () => {
-    document.body.innerHTML = renderRepoCard({
-      ...data_repo.repository,
-      additionsCount: 3057592,
-      deletionsCount: 457364,
-    });
+    const repos = [
+      data_repo.repository,
+      { ...data_repo.repository, forkCount: 0 },
+    ];
 
-    const position = (testId) => {
-      const text = queryByTestId(document.body, testId);
-      const outerGroup = text.closest("g[transform]").parentElement;
-      const transform = outerGroup.getAttribute("transform");
-      return parseFloat(transform.match(/translate\(([\d.]+)/)[1]);
-    };
+    for (const repository of repos) {
+      document.body.innerHTML = renderRepoCard({
+        ...repository,
+        additionsCount: 3057592,
+        deletionsCount: 457364,
+      });
 
-    expect(
-      position("commitscoldeleted") - position("commitscoladded"),
-    ).toBeGreaterThanOrEqual(100);
+      const position = (testId) => {
+        const text = queryByTestId(document.body, testId);
+        const outerGroup = text.closest("g[transform]").parentElement;
+        const transform = outerGroup.getAttribute("transform");
+        return parseFloat(transform.match(/translate\(([\d.]+)/)[1]);
+      };
+
+      expect(
+        position("commitscoldeleted") - position("commitscoladded"),
+      ).toBeGreaterThanOrEqual(110);
+
+      const deletedText = queryByTestId(document.body, "commitscoldeleted");
+      expect(
+        deletedText.closest("g[transform]").getAttribute("transform"),
+      ).toBe("translate(40, 0)");
+    }
   });
 
   it("should display username in title (full repo name)", () => {

@@ -44,4 +44,18 @@ describe("flexLayout", () => {
       `<g transform="translate(415, 0)"><text>4</text></g>`,
     ]);
   });
+
+  it("should keep sizes aligned when an item is empty", () => {
+    const layout = flexLayout({
+      items: ["<text>1</text>", "", "<text>3</text>", "<text>4</text>"],
+      gap: 20,
+      sizes: [200, 100, 55, 25],
+    });
+
+    expect(layout).toStrictEqual([
+      `<g transform="translate(0, 0)"><text>1</text></g>`,
+      `<g transform="translate(220, 0)"><text>3</text></g>`,
+      `<g transform="translate(295, 0)"><text>4</text></g>`,
+    ]);
+  });
 });

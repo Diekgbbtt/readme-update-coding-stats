@@ -52,16 +52,19 @@ class CustomError extends Error {
  */
 const flexLayout = ({ items, gap, direction, sizes = [] }) => {
   let lastSize = 0;
-  // filter() for filtering out empty strings
-  return items.filter(Boolean).map((item, i) => {
-    const size = sizes[i] || 0;
-    let transform = `translate(${lastSize}, 0)`;
-    if (direction === "column") {
-      transform = `translate(0, ${lastSize})`;
-    }
-    lastSize += size + gap;
-    return `<g transform="${transform}">${item}</g>`;
-  });
+  // Pair sizes with items before filtering empty items. Otherwise the sizes
+  // shift and later items overlap.
+  return items
+    .map((item, index) => ({ item, size: sizes[index] || 0 }))
+    .filter(({ item }) => item)
+    .map(({ item, size }) => {
+      let transform = `translate(${lastSize}, 0)`;
+      if (direction === "column") {
+        transform = `translate(0, ${lastSize})`;
+      }
+      lastSize += size + gap;
+      return `<g transform="${transform}">${item}</g>`;
+    });
 };
 
 /**
@@ -87,9 +90,10 @@ const createLanguageNode = (langName, langColor) => {
  * @param {number|string} label The label to display.
  * @param {string} testid The testid to assign to the label.
  * @param {number} iconSize The size of the icon.
+ * @param {number=} labelGap The gap between the icon and the label.
  * @returns {string} Icon with label SVG object.
  */
-const iconWithLabel = (icon, label, testid, iconSize) => {
+const iconWithLabel = (icon, label, testid, iconSize, labelGap = 20) => {
   if (typeof label === "number" && label <= 0) {
     return "";
   }
@@ -106,7 +110,7 @@ const iconWithLabel = (icon, label, testid, iconSize) => {
       </svg>
     `;
   const text = `<text data-testid="${testid}" class="gray">${label}</text>`;
-  return flexLayout({ items: [iconSvg, text], gap: 20 }).join("");
+  return flexLayout({ items: [iconSvg, text], gap: labelGap }).join("");
 };
 
 /**
