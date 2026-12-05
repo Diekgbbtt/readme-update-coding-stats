@@ -43,6 +43,25 @@ describe("Test renderRepoCard", () => {
     );
   });
 
+  it("should leave space between the added and deleted LOC labels", () => {
+    document.body.innerHTML = renderRepoCard({
+      ...data_repo.repository,
+      additionsCount: 3057592,
+      deletionsCount: 457364,
+    });
+
+    const position = (testId) => {
+      const text = queryByTestId(document.body, testId);
+      const outerGroup = text.closest("g[transform]").parentElement;
+      const transform = outerGroup.getAttribute("transform");
+      return parseFloat(transform.match(/translate\(([\d.]+)/)[1]);
+    };
+
+    expect(
+      position("commitscoldeleted") - position("commitscoladded"),
+    ).toBeGreaterThanOrEqual(100);
+  });
+
   it("should display username in title (full repo name)", () => {
     document.body.innerHTML = renderRepoCard(data_repo.repository, {
       show_owner: true,

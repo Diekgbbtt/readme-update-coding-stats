@@ -19,6 +19,10 @@ import { repoCardLocales } from "../translations.js";
 const ICON_SIZE = 16;
 const DESCRIPTION_LINE_WIDTH = 59;
 const DESCRIPTION_MAX_LINES = 3;
+// Keep the added and deleted LOC labels apart when the rendered font is
+// wider than measureText estimates. The offset lives in the SVG transform,
+// so GitHub and Camo apply it.
+const LOC_METRICS_GAP = 20;
 
 /**
  * Retrieves the repository description and wraps it to fit the card width.
@@ -161,7 +165,7 @@ const renderRepoCard = (repo, options = {}) => {
       measureText(langName, 12),
       ICON_SIZE + measureText(`${totalStars}`, 12),
       ICON_SIZE + measureText(`${totalForks}`, 12),
-      ICON_SIZE + measureText(`${totalAdditions}`, 12),
+      ICON_SIZE + measureText(`${totalAdditions}`, 12) + LOC_METRICS_GAP,
       ICON_SIZE + measureText(`${totalDeletions}`, 12),
     ],
     gap: 25,
