@@ -17,7 +17,9 @@ if (prewarmService.isEnabled()) {
 prewarmService.start({ warm: false });
 
 const app = createApp({ prewarmService });
-const server = app.listen(process.env.port || 9000);
+const port = process.env.port || 9000;
+const host = process.env.host || "0.0.0.0";
+const server = app.listen(port, host);
 
 let shuttingDown = false;
 
