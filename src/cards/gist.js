@@ -28,6 +28,8 @@ const languageColors = require("../common/languageColors.json"); // now works
 const ICON_SIZE = 16;
 const CARD_DEFAULT_WIDTH = 400;
 const HEADER_MAX_LENGTH = 35;
+const FOOTER_ITEM_GAP = 20;
+const ICON_LABEL_GAP = 10;
 
 /**
  * @typedef {import('./types').GistCardOptions} GistCardOptions Gist card options.
@@ -103,11 +105,11 @@ const renderGistCard = (gistData, options = {}) => {
   const starAndForkCount = flexLayout({
     items: [svgLanguage, svgStars, svgForks],
     sizes: [
-      measureText(languageName, 12),
-      ICON_SIZE + measureText(`${totalStars}`, 12),
-      ICON_SIZE + measureText(`${totalForks}`, 12),
+      15 + measureText(languageName, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalStars}`, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalForks}`, 12),
     ],
-    gap: 25,
+    gap: FOOTER_ITEM_GAP,
   }).join("");
 
   const header = show_owner ? nameWithOwner : name;

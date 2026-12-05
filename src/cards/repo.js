@@ -19,10 +19,11 @@ import { repoCardLocales } from "../translations.js";
 const ICON_SIZE = 16;
 const DESCRIPTION_LINE_WIDTH = 59;
 const DESCRIPTION_MAX_LINES = 3;
-// Keep the deleted LOC icon and number clear of the added LOC metric.
-// The offsets live in the SVG transforms, so GitHub and Camo apply them.
-const LOC_METRICS_GAP = 30;
-const LOC_DELETED_LABEL_GAP = 40;
+// Footer metrics use 20px between items and 10px between each icon and
+// its number. The offsets live in the SVG transforms, so GitHub and Camo
+// apply them.
+const FOOTER_ITEM_GAP = 20;
+const ICON_LABEL_GAP = 10;
 
 /**
  * Retrieves the repository description and wraps it to fit the card width.
@@ -157,19 +158,18 @@ const renderRepoCard = (repo, options = {}) => {
     totalDeletions,
     "commitscoldeleted",
     ICON_SIZE,
-    LOC_DELETED_LABEL_GAP,
   );
 
   const langAndStarForkCountCommitsLocAddDelSvg = flexLayout({
     items: [svgLanguage, svgStars, svgForks, svgAdditions, svgDeletions],
     sizes: [
-      measureText(langName, 12),
-      ICON_SIZE + measureText(`${totalStars}`, 12),
-      ICON_SIZE + measureText(`${totalForks}`, 12),
-      ICON_SIZE + measureText(`${totalAdditions}`, 12) + LOC_METRICS_GAP,
-      LOC_DELETED_LABEL_GAP + measureText(`${totalDeletions}`, 12),
+      15 + measureText(langName, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalStars}`, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalForks}`, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalAdditions}`, 12),
+      ICON_SIZE + ICON_LABEL_GAP + measureText(`${totalDeletions}`, 12),
     ],
-    gap: 25,
+    gap: FOOTER_ITEM_GAP,
   }).join("");
 
   const card = new Card({

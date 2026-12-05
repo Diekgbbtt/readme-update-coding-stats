@@ -91,9 +91,16 @@ const createLanguageNode = (langName, langColor) => {
  * @param {string} testid The testid to assign to the label.
  * @param {number} iconSize The size of the icon.
  * @param {number=} labelGap The gap between the icon and the label.
+ *   Defaults to the icon size plus 10.
  * @returns {string} Icon with label SVG object.
  */
-const iconWithLabel = (icon, label, testid, iconSize, labelGap = 20) => {
+const iconWithLabel = (
+  icon,
+  label,
+  testid,
+  iconSize,
+  labelGap = iconSize + 10,
+) => {
   if (typeof label === "number" && label <= 0) {
     return "";
   }

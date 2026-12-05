@@ -65,12 +65,12 @@ describe("Test renderRepoCard", () => {
 
       expect(
         position("commitscoldeleted") - position("commitscoladded"),
-      ).toBeGreaterThanOrEqual(110);
+      ).toBeGreaterThanOrEqual(85);
 
       const deletedText = queryByTestId(document.body, "commitscoldeleted");
       expect(
         deletedText.closest("g[transform]").getAttribute("transform"),
-      ).toBe("translate(40, 0)");
+      ).toBe("translate(26, 0)");
     }
   });
 
