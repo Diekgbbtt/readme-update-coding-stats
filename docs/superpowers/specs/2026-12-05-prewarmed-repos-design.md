@@ -258,13 +258,12 @@ It writes the suffix and ends the response.
 
 ### Non-configured entry
 
-The handler uses the same streaming path.
-It starts the metadata fetch and the LOC fetch in parallel.
-It streams the prefix after metadata.
-It streams the suffix after LOC.
+The handler keeps the existing on-demand path.
+It calls `fetchRepo`.
+It sends the full SVG in one response.
 It does not write to the pre-warm store.
-It sets the stream cache header.
-If the suffix is ready within the fast-path window, it uses the existing `cache_seconds` clamp from 1 day to 10 days.
+It uses the existing `cache_seconds` clamp from 1 day to 10 days.
+This preserves the current behavior for every repository outside the configuration file.
 
 ### Cache headers
 
@@ -309,8 +308,12 @@ The heartbeat interval is shorter than the smallest observed Camo timeout.
 Camo uses a socket inactivity timeout, so each heartbeat resets the timer.
 Camo pipes chunked responses, so the chunks reach the client as they are written.
 
-If metadata takes longer than 1000 milliseconds, the handler writes heartbeat comments before the prefix.
+The handler waits up to 1000 milliseconds for the full card.
+If the card is not ready, it flushes the headers and starts the heartbeat.
+If metadata is still pending, heartbeat comments are written before the prefix.
 An XML comment before the root `<svg>` element is valid.
+If metadata fails after the flush, the handler writes the error SVG after the comments.
+No card prefix is written in that case.
 
 The handler stops streaming at `PREWARM_STREAM_MAX_MS`.
 The default is 55000 milliseconds.
@@ -319,7 +322,9 @@ The handler logs the timeout.
 
 ### Failure policy
 
-- Metadata failure before the prefix: send the normal error SVG.
+- Metadata failure: send the normal error SVG.
+  If the headers are already flushed, heartbeat comments may precede the error SVG.
+  No card prefix is written.
 - LOC failure after the prefix: close with a valid card that shows zero LOC and log the error.
 - Refresh failure with stale data: keep serving stale data and retry with backoff.
 - Client disconnect: clear the heartbeat, stop writing, and abort the in-flight fetch when a signal is available.
@@ -427,7 +432,7 @@ The harness does not use a real Vercel deployment.
 
 ### Cold stream
 
-1. Do not warm the repository.
+1. Configure the repository but do not warm it.
 2. Request the card through the mock Camo.
 3. Assert HTTP 200.
 4. Assert the first byte time is below 4000 milliseconds.
@@ -457,7 +462,7 @@ The harness does not use a real Vercel deployment.
 1. Make the metadata query return a GraphQL error.
 2. Request the card.
 3. Assert the error SVG is returned.
-4. Assert no partial SVG is streamed.
+4. Assert no card prefix is streamed.
 
 ### LOC failure
 
