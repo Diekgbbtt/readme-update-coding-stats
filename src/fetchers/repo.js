@@ -12,9 +12,10 @@ import { CustomError, MissingParamError, request } from "../common/utils.js";
  *
  * @param {object} reqPayload Fetcher graphQL post request data.
  * @param {string} token GitHub token.
+ * @param {AbortSignal=} signal Optional abort signal.
  * @returns {Promise<AxiosResponse>} The response.
  */
-const fetcher = (reqPayload, token) => {
+const fetcher = (reqPayload, token, signal) => {
   return request(
     {
       query: reqPayload.query,
@@ -23,7 +24,18 @@ const fetcher = (reqPayload, token) => {
     {
       Authorization: `token ${token}`,
     },
+    signal ? { signal } : {},
   );
+};
+
+/**
+ * Bind an abort signal to a fetcher.
+ *
+ * @param {AbortSignal=} signal Optional abort signal.
+ * @returns {(reqPayload: object, token: string) => Promise<AxiosResponse>} Bound fetcher.
+ */
+const withSignal = (signal) => (reqPayload, token) => {
+  return fetcher(reqPayload, token, signal);
 };
 
 /**
@@ -68,9 +80,10 @@ const assertValidResponse = (res) => {
  *
  * @param {string} username GitHub username.
  * @param {string} reponame GitHub repository name.
+ * @param {{signal?: AbortSignal}} [options] Fetch options.
  * @returns {Promise<RepositoryCommitsData>} Repository data.
  */
-const fetchRepoCommits = async (username, reponame) => {
+const fetchRepoCommits = async (username, reponame, { signal } = {}) => {
   const q_id = `
   query ($login: String!) {
     user(login: $login) {
@@ -79,7 +92,7 @@ const fetchRepoCommits = async (username, reponame) => {
   }
   `;
 
-  const resId = await retryer(fetcher, {
+  const resId = await retryer(withSignal(signal), {
     query: q_id,
     variables: { login: username },
   });
@@ -120,7 +133,7 @@ const fetchRepoCommits = async (username, reponame) => {
   let after = null;
 
   do {
-    const res = await retryer(fetcher, {
+    const res = await retryer(withSignal(signal), {
       query: q,
       variables: { login: username, repo: reponame, id, after },
     });
@@ -165,9 +178,10 @@ const fetchRepoCommits = async (username, reponame) => {
  *
  * @param {string} username GitHub username.
  * @param {string} reponame GitHub repository name.
+ * @param {{signal?: AbortSignal}} [options] Fetch options.
  * @returns {Promise<RepositoryMetaData>} Repository data.
  */
-const fetchRepoMeta = async (username, reponame) => {
+const fetchRepoMeta = async (username, reponame, { signal } = {}) => {
   const q = `
     fragment RepoInfo on Repository {
       name
@@ -196,7 +210,7 @@ const fetchRepoMeta = async (username, reponame) => {
     }
   `;
 
-  const res = await retryer(fetcher, {
+  const res = await retryer(withSignal(signal), {
     query: q,
     variables: { login: username, repo: reponame },
   });
@@ -234,9 +248,10 @@ const urlExample = "/api/pin?username=USERNAME&amp;repo=REPO_NAME";
  *
  * @param {string} username GitHub username.
  * @param {string} reponame GitHub repository name.
+ * @param {{signal?: AbortSignal}} [options] Fetch options.
  * @returns {Promise<RepositoryData>} Repository data.
  */
-const fetchRepo = async (username, reponame) => {
+const fetchRepo = async (username, reponame, options = {}) => {
   if (!username && !reponame) {
     throw new MissingParamError(["username", "repo"], urlExample);
   }
@@ -247,8 +262,8 @@ const fetchRepo = async (username, reponame) => {
     throw new MissingParamError(["repo"], urlExample);
   }
 
-  const repoMeta = await fetchRepoMeta(username, reponame);
-  const repoCommits = await fetchRepoCommits(username, reponame);
+  const repoMeta = await fetchRepoMeta(username, reponame, options);
+  const repoCommits = await fetchRepoCommits(username, reponame, options);
 
   return {
     ...repoMeta,
@@ -256,5 +271,5 @@ const fetchRepo = async (username, reponame) => {
   };
 };
 
-export { fetchRepo };
+export { fetchRepo, fetchRepoCommits, fetchRepoMeta };
 export default fetchRepo;

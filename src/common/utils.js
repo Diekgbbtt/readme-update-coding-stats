@@ -227,11 +227,13 @@ const fallbackColor = (color, fallbackColor) => {
  *
  * @param {AxiosRequestConfigData} data Request data.
  * @param {AxiosRequestConfigHeaders} headers Request headers.
+ * @param {object} [config] Extra Axios configuration.
  * @returns {Promise<any>} Request response.
  */
-const request = (data, headers) => {
+const request = (data, headers, config = {}) => {
   return axios({
-    url: "https://api.github.com/graphql",
+    ...config,
+    url: process.env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql",
     method: "post",
     headers,
     data,
