@@ -81,24 +81,22 @@ describe("PrewarmStore", () => {
     expect(fetchRepoCommits).toHaveBeenCalledTimes(1);
   });
 
-  it("resolves metadata before the LOC fetch finishes", async () => {
+  it("fetches metadata and commits in parallel", async () => {
     const metaDeferred = deferred();
     const commitsDeferred = deferred();
-    const { store } = createStore({
-      fetchRepoMeta: jest.fn(() => metaDeferred.promise),
-      fetchRepoCommits: jest.fn(() => commitsDeferred.promise),
-    });
+    const fetchRepoMeta = jest.fn(() => metaDeferred.promise);
+    const fetchRepoCommits = jest.fn(() => commitsDeferred.promise);
+    const { store } = createStore({ fetchRepoMeta, fetchRepoCommits });
 
-    const metaPromise = store.warmMeta(entry.key);
-    const dataPromise = store.getEntry(entry.key).dataPromise;
+    const promise = store.warm(entry.key);
+
+    expect(fetchRepoMeta).toHaveBeenCalledTimes(1);
+    expect(fetchRepoCommits).toHaveBeenCalledTimes(1);
 
     metaDeferred.resolve(meta);
-
-    await expect(metaPromise).resolves.toStrictEqual(meta);
-    expect(store.get(entry.key)).toBeUndefined();
-
     commitsDeferred.resolve(commits);
-    await expect(dataPromise).resolves.toStrictEqual({ ...meta, ...commits });
+
+    await expect(promise).resolves.toStrictEqual({ ...meta, ...commits });
   });
 
   it("returns fresh data without marking it stale", async () => {

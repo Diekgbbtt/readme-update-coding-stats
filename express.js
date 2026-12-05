@@ -3,7 +3,18 @@ import { createApp } from "./src/app.js";
 import { createPrewarmService } from "./src/prewarm/service.js";
 
 const prewarmService = createPrewarmService();
-prewarmService.start();
+const warmStartedAt = Date.now();
+await prewarmService.warmAll();
+
+if (prewarmService.isEnabled()) {
+  console.log(
+    `[prewarm] bootstrap finished for ${
+      prewarmService.store.list().length
+    } configured repositories in ${Date.now() - warmStartedAt}ms`,
+  );
+}
+
+prewarmService.start({ warm: false });
 
 const app = createApp({ prewarmService });
 const server = app.listen(process.env.port || 9000);

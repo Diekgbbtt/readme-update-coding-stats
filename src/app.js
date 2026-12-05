@@ -6,12 +6,11 @@ import wakatimeCard from "../api/wakatime.js";
 /**
  * @param {object} [options] App options.
  * @param {object} [options.prewarmService] Pre-warm service.
- * @param {object} [options.streamOptions] Stream options.
  * @returns {import("express").Express} Express app.
  */
-const createApp = ({ prewarmService, streamOptions } = {}) => {
+const createApp = ({ prewarmService } = {}) => {
   const app = express();
-  app.get("/pin", createPinHandler({ prewarmService, streamOptions }));
+  app.get("/pin", createPinHandler({ prewarmService }));
   app.get("/top-langs", langCard);
   app.get("/wakatime", wakatimeCard);
   return app;

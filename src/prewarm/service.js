@@ -172,18 +172,20 @@ const createPrewarmService = ({
     isEnabled: () => store.list().length > 0,
     getEntry: (key) => store.getEntry(key),
     warm: (key) => store.warm(key),
-    warmMeta: (key) => store.warmMeta(key),
     enqueueRefresh: enqueue,
+    warmAll: refreshAll,
     refreshAll,
     whenIdle,
     tick,
-    start() {
+    start({ warm = true } = {}) {
       if (started) {
         return service;
       }
       started = true;
       if (service.enabled) {
-        refreshAll().catch(() => {});
+        if (warm) {
+          refreshAll().catch(() => {});
+        }
         timer = setInterval(tick, tickMs);
         if (typeof timer.unref === "function") {
           timer.unref();

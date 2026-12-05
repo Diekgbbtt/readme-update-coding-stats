@@ -1,8 +1,20 @@
 # Pre-warmed repositories
 
-The `/pin` endpoint can keep selected repositories warm in memory.
-A warm entry serves from memory without a GitHub request.
-A cold configured entry streams the SVG prefix and keeps the connection alive until the LOC fetch finishes.
+The `/pin` endpoint keeps selected repositories fully warm in memory.
+A request for a seeded repository renders directly from memory.
+The server collects metadata and LOC for every seeded repository at bootstrap.
+After bootstrap, refreshes run in the background.
+
+## Bootstrap
+
+`express.js` waits for `warmAll()` before it starts listening.
+The first request therefore hits the cache.
+A failed bootstrap fetch is logged.
+The server still starts.
+The failed repository is retried according to the backoff.
+
+On serverless, the first request for an uncached seeded repository waits for the full fetch.
+The result is cached for later requests.
 
 ## Configuration
 
@@ -32,8 +44,7 @@ An invalid file fails startup.
 - `WARM_REPOS_FILE`: configuration path.
 - `WARM_CONCURRENCY`: maximum concurrent refreshes.
   The default is 1.
-- `PREWARM_STREAM_MAX_MS`: maximum stream duration.
-  The default is 55000.
+  Set it to 2 to warm two repositories in parallel.
 - `GITHUB_GRAPHQL_URL`: GraphQL endpoint.
   The default is `https://api.github.com/graphql`.
 - `PAT_1` to `PAT_n`: GitHub tokens.
@@ -42,7 +53,7 @@ An invalid file fails startup.
 ## Refresh behavior
 
 The service loads the configuration at startup.
-It warms every entry in the background.
+Bootstrap warms every entry.
 The scheduler ticks every 30 seconds.
 Each entry refreshes after its own `refresh_seconds`.
 Only one refresh runs per entry at a time.
@@ -56,43 +67,24 @@ A stale entry serves its old data and starts a background refresh.
 
 ## Cache behavior
 
-A full response for a pre-warmed entry uses:
+A seeded response uses:
 
 ```text
 Cache-Control: public, max-age=60, s-maxage=<refresh_seconds>, stale-while-revalidate=<refresh_seconds>
 ```
 
-A streamed response uses:
-
-```text
-Cache-Control: public, max-age=60, s-maxage=60, stale-while-revalidate=60
-```
-
-The short stream cache prevents a zero-LOC close from being cached for a full refresh period.
+A cold seeded response uses the same header after the full fetch completes.
+An error uses the standard error cache header.
 Non-configured repositories keep the existing `cache_seconds` behavior.
-
-## Streaming behavior
-
-The handler waits up to 1000 milliseconds for the full card.
-If the card is ready, it sends one response.
-If the card is not ready, it flushes the headers and starts the heartbeat.
-It writes the prefix when metadata arrives.
-It writes `<!-- keep-alive -->` every 1000 milliseconds.
-It writes the suffix when the LOC fetch finishes.
-If the LOC fetch fails or times out, it closes with a valid card that shows zero LOC.
-
-GitHub Camo uses a socket inactivity timeout.
-The heartbeat resets that timer.
-Camo pipes chunked responses and accepts `image/svg+xml`.
-Camo rejects bodies above 5 MiB.
-The card is far below that limit.
 
 ## Serverless limits
 
 The Vercel function limit is 60 seconds.
-The stream limit is 55 seconds.
 A cold large repository can take 35 to 47 seconds.
-The heartbeat keeps Camo connected during that time.
+On a long-lived server, bootstrap removes that fetch from the request path.
+On serverless, the first request for an uncached seeded repository can still take that long.
+Camo may time out that first request.
+Later requests hit the in-memory cache.
 
 ## Tests
 

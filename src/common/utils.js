@@ -87,11 +87,10 @@ const createLanguageNode = (langName, langColor) => {
  * @param {number|string} label The label to display.
  * @param {string} testid The testid to assign to the label.
  * @param {number} iconSize The size of the icon.
- * @param {boolean=} showZero Whether to render a zero label.
  * @returns {string} Icon with label SVG object.
  */
-const iconWithLabel = (icon, label, testid, iconSize, showZero = false) => {
-  if (!showZero && typeof label === "number" && label <= 0) {
+const iconWithLabel = (icon, label, testid, iconSize) => {
+  if (typeof label === "number" && label <= 0) {
     return "";
   }
   const iconSvg = `

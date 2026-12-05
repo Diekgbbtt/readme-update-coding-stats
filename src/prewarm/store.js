@@ -12,12 +12,10 @@
  * @property {string} owner Repository owner.
  * @property {string} repo Repository name.
  * @property {number} refreshSeconds Refresh period in seconds.
- * @property {RepositoryMetaData=} meta Cached metadata.
  * @property {RepositoryData=} data Cached full data.
  * @property {number=} fetchedAt Last successful full fetch time.
  * @property {number} nextRefreshAt Next refresh time.
  * @property {boolean} refreshing Whether a refresh is running.
- * @property {Promise<RepositoryMetaData>=} metaPromise In-flight metadata fetch.
  * @property {Promise<RepositoryData>=} dataPromise In-flight full fetch.
  * @property {number} consecutiveFailures Failure count.
  * @property {Error=} lastError Last refresh error.
@@ -65,12 +63,10 @@ class PrewarmStore {
   add(entry) {
     const stored = {
       ...entry,
-      meta: undefined,
       data: undefined,
       fetchedAt: undefined,
       nextRefreshAt: 0,
       refreshing: false,
-      metaPromise: undefined,
       dataPromise: undefined,
       consecutiveFailures: 0,
       lastError: undefined,
@@ -134,24 +130,6 @@ class PrewarmStore {
 
   /**
    * @param {string} key Repository key.
-   * @returns {Promise<RepositoryMetaData>} Metadata.
-   */
-  warmMeta(key) {
-    const entry = this.entries.get(key);
-    if (!entry) {
-      return Promise.reject(new Error(`Unknown pre-warmed repository: ${key}`));
-    }
-    if (entry.meta) {
-      return Promise.resolve(entry.meta);
-    }
-    if (!entry.metaPromise) {
-      this.refresh(key).catch(() => {});
-    }
-    return entry.metaPromise;
-  }
-
-  /**
-   * @param {string} key Repository key.
    * @returns {Promise<RepositoryData>} Full data.
    */
   refresh(key) {
@@ -172,18 +150,10 @@ class PrewarmStore {
   startRefresh(entry) {
     entry.refreshing = true;
 
-    const metaPromise = Promise.resolve()
-      .then(() => this.fetchRepoMeta(entry.owner, entry.repo))
-      .then((meta) => {
-        entry.meta = meta;
-        return meta;
-      });
-
-    const commitsPromise = Promise.resolve().then(() =>
+    const dataPromise = Promise.allSettled([
+      this.fetchRepoMeta(entry.owner, entry.repo),
       this.fetchRepoCommits(entry.owner, entry.repo),
-    );
-
-    const dataPromise = Promise.allSettled([metaPromise, commitsPromise])
+    ])
       .then(([metaResult, commitsResult]) => {
         if (metaResult.status === "rejected") {
           throw metaResult.reason;
@@ -219,16 +189,12 @@ class PrewarmStore {
       })
       .finally(() => {
         entry.refreshing = false;
-        entry.metaPromise = undefined;
         entry.dataPromise = undefined;
       });
 
-    entry.metaPromise = metaPromise;
     entry.dataPromise = dataPromise;
 
     // Background refreshes must not surface as unhandled rejections.
-    metaPromise.catch(() => {});
-    commitsPromise.catch(() => {});
     dataPromise.catch(() => {});
 
     return dataPromise;

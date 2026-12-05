@@ -1,12 +1,8 @@
 import { createServer } from "node:http";
 import { createApp } from "../../../../src/app.js";
 
-const createMockVercel = ({
-  prewarmService,
-  streamOptions,
-  maxDurationMs = 60_000,
-} = {}) => {
-  const app = createApp({ prewarmService, streamOptions });
+const createMockVercel = ({ prewarmService, maxDurationMs = 60_000 } = {}) => {
+  const app = createApp({ prewarmService });
   const state = { requests: 0 };
 
   const server = createServer((req, res) => {

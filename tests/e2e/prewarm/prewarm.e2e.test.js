@@ -20,7 +20,6 @@ const startStack = async ({
   githubOptions = {},
   serviceOptions = {},
   camoOptions = {},
-  streamOptions,
   maxDurationMs,
 } = {}) => {
   const github = createMockGitHub(githubOptions);
@@ -36,7 +35,6 @@ const startStack = async ({
   });
   const vercel = createMockVercel({
     prewarmService: service,
-    streamOptions,
     maxDurationMs,
   });
   const vercelUrl = await vercel.listen();
@@ -63,8 +61,8 @@ afterEach(async () => {
   delete process.env.GITHUB_GRAPHQL_URL;
 });
 
-describe("prewarmed repo cards", () => {
-  it("serves a pre-warmed card from memory", async () => {
+describe("bootstrapped repo cards", () => {
+  it("serves a bootstrapped card from cache", async () => {
     const pages = Array.from({ length: 22 }, () => [
       { additions: 100, deletions: 10 },
     ]);
@@ -72,7 +70,7 @@ describe("prewarmed repo cards", () => {
       githubOptions: { historyPages: pages, latencyMs: 20 },
     });
 
-    await stack.service.refreshAll();
+    await stack.service.warmAll();
 
     const result = await stack.camo.fetchCard(stack.cardUrl);
 
@@ -80,31 +78,23 @@ describe("prewarmed repo cards", () => {
     expect(result.headers["content-type"]).toContain("image/svg+xml");
     expect(result.body).toContain("commitscoladded");
     expect(result.body).toContain("2.2k");
-    expect(result.firstByteMs).toBeLessThan(4000);
-    expect(result.totalMs).toBeLessThan(60_000);
+    expect(result.firstByteMs).toBeLessThan(1000);
+    expect(result.totalMs).toBeLessThan(1000);
     expect(result.headers["cache-control"]).toContain("s-maxage=60");
   });
 
-  it("streams a cold configured repository", async () => {
-    const pages = Array.from({ length: 22 }, () => [
-      { additions: 100, deletions: 10 },
-    ]);
-    const stack = await startStack({
-      githubOptions: {
-        historyPages: pages,
-        historyLatencyMs: 100,
-      },
-    });
+  it("does not call GitHub on a cached request", async () => {
+    const stack = await startStack();
+    await stack.service.warmAll();
+
+    const metaRequests = stack.github.state.metaRequests;
+    const historyRequests = stack.github.state.historyRequests;
 
     const result = await stack.camo.fetchCard(stack.cardUrl);
 
     expect(result.status).toBe(200);
-    expect(result.firstByteMs).toBeLessThan(4000);
-    expect(
-      result.chunks.some((chunk) => chunk.body.includes("keep-alive")),
-    ).toBe(true);
-    expect(result.body).toContain("2.2k");
-    expect(result.headers["cache-control"]).toContain("s-maxage=60");
+    expect(stack.github.state.metaRequests).toBe(metaRequests);
+    expect(stack.github.state.historyRequests).toBe(historyRequests);
   });
 
   it("refreshes on the configured period", async () => {
@@ -119,8 +109,8 @@ describe("prewarmed repo cards", () => {
       },
     });
 
-    stack.service.start();
-    await stack.service.whenIdle();
+    await stack.service.warmAll();
+    stack.service.start({ warm: false });
 
     let result = await stack.camo.fetchCard(stack.cardUrl);
     expect(result.body).toContain(">10<");
@@ -146,8 +136,8 @@ describe("prewarmed repo cards", () => {
       },
     });
 
-    stack.service.start();
-    await stack.service.whenIdle();
+    await stack.service.warmAll();
+    stack.service.start({ warm: false });
 
     stack.github.setFailHistory({ status: 502, body: "bad gateway" });
     await delay(1200);
@@ -161,7 +151,7 @@ describe("prewarmed repo cards", () => {
     expect(logger.error).toHaveBeenCalled();
   });
 
-  it("returns an error card when metadata fails", async () => {
+  it("returns an error card when bootstrap fails", async () => {
     const stack = await startStack({
       githubOptions: {
         historyPages: [[{ additions: 10, deletions: 5 }]],
@@ -175,6 +165,8 @@ describe("prewarmed repo cards", () => {
       },
     });
 
+    await stack.service.warmAll();
+
     const result = await stack.camo.fetchCard(stack.cardUrl);
 
     expect(result.status).toBe(200);
@@ -182,58 +174,39 @@ describe("prewarmed repo cards", () => {
     expect(result.body).not.toContain('data-testid="main-card-body"');
   });
 
-  it("closes with zero LOC when the history query fails after the prefix", async () => {
+  it("awaits a cold seeded repo when bootstrap did not run", async () => {
     const stack = await startStack({
       githubOptions: {
-        historyPages: [[{ additions: 10, deletions: 5 }]],
-        historyLatencyMs: 1500,
-        failHistory: { status: 502, body: "bad gateway" },
+        historyPages: [
+          [{ additions: 10, deletions: 5 }],
+          [{ additions: 20, deletions: 8 }],
+        ],
+        historyLatencyMs: 100,
       },
     });
 
     const result = await stack.camo.fetchCard(stack.cardUrl);
 
     expect(result.status).toBe(200);
-    expect(result.body).toContain("A pre-warmed repository");
-    expect(result.body).toMatch(/data-testid="commitscoladded"[\s\S]*?>0</);
-    expect(result.body).toMatch(/data-testid="commitscoldeleted"[\s\S]*?>0</);
+    expect(result.body).toMatch(/data-testid="commitscoladded"[^>]*>30</);
+    expect(result.body).toMatch(/data-testid="commitscoldeleted"[^>]*>13</);
   });
 
-  it("keeps Camo alive with heartbeat chunks", async () => {
-    const slow = await startStack({
+  it("avoids the Camo timeout by warming before the request", async () => {
+    const stack = await startStack({
       githubOptions: {
         historyPages: [[{ additions: 10, deletions: 5 }]],
-        metaLatencyMs: 2500,
+        historyLatencyMs: 3000,
       },
       camoOptions: { inactivityTimeoutMs: 1000 },
-      streamOptions: {
-        fastPathMs: 0,
-        heartbeatMs: 60_000,
-        maxMs: 5000,
-      },
     });
 
-    const timedOut = await slow.camo.fetchCard(slow.cardUrl);
-    expect(timedOut.status).toBe(504);
+    await stack.service.warmAll();
 
-    const alive = await startStack({
-      githubOptions: {
-        historyPages: [[{ additions: 10, deletions: 5 }]],
-        metaLatencyMs: 2500,
-      },
-      camoOptions: { inactivityTimeoutMs: 1000 },
-      streamOptions: {
-        fastPathMs: 0,
-        heartbeatMs: 200,
-        maxMs: 5000,
-      },
-    });
+    const result = await stack.camo.fetchCard(stack.cardUrl);
 
-    const keptAlive = await alive.camo.fetchCard(alive.cardUrl);
-
-    expect(keptAlive.status).toBe(200);
-    expect(
-      keptAlive.chunks.some((chunk) => chunk.body.includes("keep-alive")),
-    ).toBe(true);
+    expect(result.status).toBe(200);
+    expect(result.firstByteMs).toBeLessThan(1000);
+    expect(result.body).toContain(">10<");
   });
 });

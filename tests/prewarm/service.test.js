@@ -72,6 +72,49 @@ describe("createPrewarmService", () => {
     await service.stop();
   });
 
+  it("warms all entries explicitly", async () => {
+    const fetchRepoMeta = jest.fn().mockResolvedValue(meta);
+    const fetchRepoCommits = jest.fn().mockResolvedValue(commits);
+    const service = createPrewarmService({
+      entries: [entry],
+      fetchRepoMeta,
+      fetchRepoCommits,
+      tickMs: 100_000,
+      logger: logger(),
+    });
+
+    await service.warmAll();
+
+    expect(service.store.get(entry.key)).toStrictEqual({
+      ...meta,
+      ...commits,
+    });
+    expect(fetchRepoMeta).toHaveBeenCalledTimes(1);
+    expect(fetchRepoCommits).toHaveBeenCalledTimes(1);
+
+    await service.stop();
+  });
+
+  it("can start without an initial warm", async () => {
+    const fetchRepoMeta = jest.fn().mockResolvedValue(meta);
+    const fetchRepoCommits = jest.fn().mockResolvedValue(commits);
+    const service = createPrewarmService({
+      entries: [entry],
+      fetchRepoMeta,
+      fetchRepoCommits,
+      tickMs: 100_000,
+      logger: logger(),
+    });
+
+    service.start({ warm: false });
+    await service.whenIdle();
+
+    expect(fetchRepoMeta).not.toHaveBeenCalled();
+    expect(fetchRepoCommits).not.toHaveBeenCalled();
+
+    await service.stop();
+  });
+
   it("refreshes stale entries on a scheduler tick", async () => {
     let currentTime = 1000;
     const fetchRepoMeta = jest.fn().mockResolvedValue(meta);

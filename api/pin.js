@@ -1,4 +1,4 @@
-import { renderRepoCard, renderRepoCardParts } from "../src/cards/repo.js";
+import { renderRepoCard } from "../src/cards/repo.js";
 import { blacklist } from "../src/common/blacklist.js";
 import {
   clampValue,
@@ -9,7 +9,6 @@ import {
 import { fetchRepo } from "../src/fetchers/repo.js";
 import { isLocaleAvailable } from "../src/translations.js";
 import { getDefaultPrewarmService } from "../src/prewarm/service.js";
-import { sendStreamedRepoCard } from "../src/prewarm/stream.js";
 
 const errorCacheControl = () =>
   `max-age=${CONSTANTS.ERROR_CACHE_SECONDS / 2}, s-maxage=${
@@ -19,16 +18,12 @@ const errorCacheControl = () =>
 const prewarmCacheControl = (refreshSeconds) =>
   `public, max-age=60, s-maxage=${refreshSeconds}, stale-while-revalidate=${refreshSeconds}`;
 
-const streamCacheControl =
-  "public, max-age=60, s-maxage=60, stale-while-revalidate=60";
-
 /**
  * @param {object} [options] Handler options.
  * @param {object} [options.prewarmService] Pre-warm service.
- * @param {object} [options.streamOptions] Stream options.
  * @returns {Function} Express handler.
  */
-const createPinHandler = ({ prewarmService, streamOptions = {} } = {}) => {
+const createPinHandler = ({ prewarmService } = {}) => {
   return async (req, res) => {
     const {
       username,
@@ -110,27 +105,19 @@ const createPinHandler = ({ prewarmService, streamOptions = {} } = {}) => {
     const entry = key && service ? service.store.getEntry(key) : undefined;
 
     if (entry) {
-      const cached = service.store.get(key);
-      if (cached) {
+      try {
+        const data = service.store.get(key) ?? (await service.store.warm(key));
         res.setHeader(
           "Cache-Control",
           prewarmCacheControl(entry.refreshSeconds),
         );
-        return res.send(renderRepoCard(cached, cardOptions));
-      }
-
-      return sendStreamedRepoCard({
-        res,
-        metaPromise: service.store.warmMeta(key),
-        dataPromise: service.store.warm(key),
-        renderParts: (meta) => renderRepoCardParts(meta, cardOptions),
-        renderError: (err) =>
+        return res.send(renderRepoCard(data, cardOptions));
+      } catch (err) {
+        res.setHeader("Cache-Control", errorCacheControl());
+        return res.send(
           renderError(err.message, err.secondaryMessage, colorOptions),
-        fullCacheControl: prewarmCacheControl(entry.refreshSeconds),
-        streamCacheControl,
-        errorCacheControl: errorCacheControl(),
-        ...streamOptions,
-      });
+        );
+      }
     }
 
     try {
